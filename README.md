@@ -11,6 +11,7 @@ is measured against.
 ```
 site/
   index.html         the page
+  app.js             its script (the page's CSP blocks inline ones)
   services.json      monitored services
   sla.json           SLA parameters (target, what counts as down)
   maintenance.json   maintenance windows (excluded from the SLA)
@@ -24,7 +25,8 @@ site/
 scripts/
   check.mjs          probes the services and writes data/
   sla.mjs            SLA math (pure functions)
-  sla.test.mjs       tests: node --test scripts/sla.test.mjs
+  status-data.sh     reads and saves the history on the status-data branch
+  *.test.mjs         tests: node --test scripts/*.test.mjs
 ```
 
 ## How the SLA is measured
@@ -72,7 +74,7 @@ scripts/
 
 ```sh
 node scripts/check.mjs            # writes site/data/
-node --test scripts/sla.test.mjs
+node --test scripts/*.test.mjs
 cd site && python3 -m http.server 8000
 ```
 
@@ -82,6 +84,10 @@ cd site && python3 -m http.server 8000
   run loops instead of checking once. Any gap still left shows up as lost
   coverage, never as uptime.
 - Only Teramot platform services belong here. Custom apps built for a single
-  client (e.g. the PSAL quoting app on server.teramot.com) are out of scope.
+  client are out of scope, and this repository is public: never name a client
+  in it, including in commits and pull requests.
+- The `status-data` branch is published as is, so `scripts/status-data.sh`
+  only restores the files `check.mjs` writes. A new data file has to be added
+  to its list.
 - On public repos GitHub disables scheduled workflows after 60 days without
   repository activity. If that happens, re-enable it from the Actions tab.

@@ -16,47 +16,30 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write   # push status-data
-  pages: write
-  id-token: write
+# Each job asks for what it needs, nothing more.
+permissions: {}
 
 concurrency:
   group: status-page
   cancel-in-progress: false
 
 jobs:
-  check-and-deploy:
+  check:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    permissions:
+      contents: write   # push status-data
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
-      # The SLA history lives only on status-data, and the save step below
-      # force-pushes it. So "couldn't fetch" must fail the run, never fall
-      # through to "start fresh" — that would overwrite the record.
       - name: Fetch previous history
-        run: |
-          mkdir -p site/data
-          set +e
-          git ls-remote --exit-code --heads origin status-data >/dev/null
-          rc=$?
-          set -e
-          if [ "$rc" -eq 2 ]; then
-            echo "No status-data branch yet; starting fresh history."
-          elif [ "$rc" -ne 0 ]; then
-            echo "::error::Could not reach origin to read status-data (exit $rc)"; exit 1
-          else
-            git fetch --depth=1 origin status-data
-            git --work-tree=site/data checkout FETCH_HEAD -- .
-            git reset -q
-            test -s site/data/history.json || { echo "::error::status-data exists but has no history.json"; exit 1; }
-          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/status-data.sh restore "https://github.com/$GITHUB_REPOSITORY.git" site/data
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
 
@@ -75,21 +58,24 @@ jobs:
           done
 
       - name: Save history to status-data branch
-        run: |
-          cd site/data
-          git init -q -b status-data
-          git config user.name "github-actions[bot]"
-          git config user.email "41898273+github-actions[bot]@users.noreply.github.com"
-          git add -A
-          git commit -qm "Status check $(date -u +%FT%TZ)"
-          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" status-data
-          rm -rf .git
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/status-data.sh save "https://github.com/$GITHUB_REPOSITORY.git" site/data
 
-      - uses: actions/configure-pages@v5
-
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
         with:
           path: site
 
+  deploy:
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write   # deploy-pages proves which workflow is deploying
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
